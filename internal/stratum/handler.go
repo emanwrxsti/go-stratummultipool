@@ -10,6 +10,7 @@ import (
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/coins"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/jobs"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/logging"
+	"github.com/emanwrxsti/icminers-stratum-v1/internal/metrics"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/pool"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/stratum/protocol"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/stratum/session"
@@ -30,11 +31,12 @@ type Handler struct {
 	alloc     *session.ExtraNonce1Allocator
 	jobSource JobSource
 	shareSink ShareSink
+	metrics   *metrics.Collector
 }
 
 // NewHandler builds a handler. jobSource/shareSink may be nil (no jobs wired).
-func NewHandler(log *logging.Logger, lifecycle *pool.PoolLifecycleManager, alloc *session.ExtraNonce1Allocator, jobSource JobSource, shareSink ShareSink) *Handler {
-	return &Handler{log: logging.Component(log, "handler"), lifecycle: lifecycle, alloc: alloc, jobSource: jobSource, shareSink: shareSink}
+func NewHandler(log *logging.Logger, lifecycle *pool.PoolLifecycleManager, alloc *session.ExtraNonce1Allocator, jobSource JobSource, shareSink ShareSink, metricsCollector *metrics.Collector) *Handler {
+	return &Handler{log: logging.Component(log, "handler"), lifecycle: lifecycle, alloc: alloc, jobSource: jobSource, shareSink: shareSink, metrics: metricsCollector}
 }
 
 // Handle processes one request. A returned error means the connection should be
@@ -219,6 +221,9 @@ func (h *Handler) handleSubmit(ctx context.Context, sess *session.Session, req *
 
 	result, err := h.shareSink.SubmitShare(ctx, sess.PoolID, submit)
 	if err != nil {
+		if h.metrics != nil {
+			h.metrics.IncRejectedShares()
+		}
 		code := protocol.ErrOther
 		switch {
 		case errors.Is(err, jobs.ErrJobNotFound):
@@ -231,6 +236,9 @@ func (h *Handler) handleSubmit(ctx context.Context, sess *session.Session, req *
 		h.log.Debug("share rejected", "pool", sess.PoolID, "worker", worker, "err", err)
 		return sess.WriteResponse(protocol.ErrResponse(req.ID,
 			protocol.NewError(code, err.Error())))
+	}
+	if h.metrics != nil {
+		h.metrics.IncAcceptedShares()
 	}
 	_ = result // per-share stats persistence lands in Stage 4
 	return sess.WriteResponse(protocol.OKResponse(req.ID, true))

@@ -22,6 +22,7 @@ import (
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/jobs"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/logging"
 	natsmsg "github.com/emanwrxsti/icminers-stratum-v1/internal/messaging/nats"
+	"github.com/emanwrxsti/icminers-stratum-v1/internal/metrics"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/pool"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/spool"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/stats"
@@ -235,6 +236,7 @@ func main() {
 	// not collide on shared coins.
 	// Stage 4 persistence: connect, migrate, and hook the async share writer
 	// into every job manager. Databaseless mode stays fully supported.
+	metricsCollector := metrics.New()
 	collector := stats.New()
 	recorders := multiRecorder{collector}
 
@@ -287,7 +289,7 @@ func main() {
 	}
 
 	prefix := nodePrefix(cfg.NodeID)
-	srv := stratum.NewServer(cfg.Stratum, log, lifecycle, prefix, registry)
+	srv := stratum.NewServer(cfg.Stratum, log, lifecycle, prefix, registry, metricsCollector)
 	// The server fans mining.notify out to sessions; give it to job managers.
 	registry.SetBroadcaster(srv)
 

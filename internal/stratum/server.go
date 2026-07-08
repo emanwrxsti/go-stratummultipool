@@ -16,6 +16,7 @@ import (
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/config"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/jobs"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/logging"
+	"github.com/emanwrxsti/icminers-stratum-v1/internal/metrics"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/pool"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/stratum/protocol"
 	"github.com/emanwrxsti/icminers-stratum-v1/internal/stratum/session"
@@ -36,6 +37,7 @@ type Server struct {
 	lifecycle *pool.PoolLifecycleManager
 	alloc     *session.ExtraNonce1Allocator
 	handler   *Handler
+	metrics   *metrics.Collector
 
 	mu        sync.Mutex
 	listeners []net.Listener
@@ -45,7 +47,7 @@ type Server struct {
 // NewServer builds a stratum server. nodePrefix seeds the extranonce1 allocator
 // so different nodes do not collide on shared coins. registry supplies jobs
 // and receives shares; it may be nil.
-func NewServer(cfg config.StratumConfig, log *logging.Logger, lifecycle *pool.PoolLifecycleManager, nodePrefix []byte, registry *jobs.Registry) *Server {
+func NewServer(cfg config.StratumConfig, log *logging.Logger, lifecycle *pool.PoolLifecycleManager, nodePrefix []byte, registry *jobs.Registry, metricsCollector *metrics.Collector) *Server {
 	l := logging.Component(log, "stratum")
 	sm := session.NewManager(cfg.MaxConnPerIP)
 	alloc := session.NewExtraNonce1Allocator(4, nodePrefix)
@@ -56,13 +58,14 @@ func NewServer(cfg config.StratumConfig, log *logging.Logger, lifecycle *pool.Po
 		sessions:  sm,
 		lifecycle: lifecycle,
 		alloc:     alloc,
-		handler:   newHandlerForRegistry(l, lifecycle, alloc, registry),
+		handler:   newHandlerForRegistry(l, lifecycle, alloc, registry, metricsCollector),
+		metrics:   metricsCollector,
 	}
 }
 
 // newHandlerForRegistry adapts the nil-ness of the registry: a nil *Registry
 // must become nil interfaces, not non-nil interfaces holding a nil pointer.
-func newHandlerForRegistry(l *logging.Logger, lifecycle *pool.PoolLifecycleManager, alloc *session.ExtraNonce1Allocator, registry *jobs.Registry) *Handler {
+func newHandlerForRegistry(l *logging.Logger, lifecycle *pool.PoolLifecycleManager, alloc *session.ExtraNonce1Allocator, registry *jobs.Registry, metricsCollector *metrics.Collector) *Handler {
 	var js JobSource
 	var sink ShareSink
 
@@ -71,7 +74,7 @@ func newHandlerForRegistry(l *logging.Logger, lifecycle *pool.PoolLifecycleManag
 		sink = registry
 	}
 
-	return NewHandler(l, lifecycle, alloc, js, sink)
+	return NewHandler(l, lifecycle, alloc, js, sink, metricsCollector)
 }
 
 // BroadcastNotify implements jobs.Broadcaster: sends mining.notify to every
@@ -152,6 +155,18 @@ func (s *Server) SessionCount() int {
 	return s.sessions.Count()
 }
 
+func (s *Server) trackSessionAdded() {
+	if s.metrics != nil {
+		s.metrics.MinerConnected()
+	}
+}
+
+func (s *Server) trackSessionRemoved() {
+	if s.metrics != nil {
+		s.metrics.MinerDisconnected()
+	}
+}
+
 func (s *Server) closeListeners() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -201,6 +216,7 @@ func (s *Server) acceptLoop(ctx context.Context, ln net.Listener, port config.Po
 			_ = conn.Close()
 			continue
 		}
+		s.trackSessionAdded()
 
 		s.wg.Add(1)
 		go s.handleConn(ctx, sess)
@@ -212,6 +228,7 @@ func (s *Server) handleConn(ctx context.Context, sess *session.Session) {
 
 	defer func() {
 		s.sessions.Remove(sess)
+		s.trackSessionRemoved()
 		_ = sess.Close()
 	}()
 
