@@ -45,6 +45,21 @@ func (c *Collector) AddAcceptedShares(n uint64) {
 	c.acceptedShares += n
 }
 
+// IncBan increments the ban counter
+func (c *Collector) IncBan(reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bans++
+	// Log ban reason if needed
+}
+
+// BanCount returns the current ban count
+func (c *Collector) BanCount() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return int(c.bans)
+}
+
 func (c *Collector) IncRejectedShares() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

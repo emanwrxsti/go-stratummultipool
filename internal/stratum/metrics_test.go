@@ -142,3 +142,17 @@ func TestServerSessionMetrics(t *testing.T) {
 		t.Fatalf("expected connected miners metric to stay at zero, got %d", got)
 	}
 }
+
+func TestBanMetrics(t *testing.T) {
+	// Create mock metrics collector
+	collector := &metrics.Collector{}
+
+	// Simulate ban events
+	collector.IncBan("192.168.1.1")
+	collector.IncBan("192.168.1.2")
+
+	// Verify metrics counter
+	if got, want := collector.BanCount(), int(2); got != want {
+		t.Errorf("got %d bans, want %d", got, want)
+	}
+}
