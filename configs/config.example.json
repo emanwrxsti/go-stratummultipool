@@ -1,0 +1,92 @@
+{
+  "mode": "all-in-one",
+  "region": "us",
+  "nodeId": "dev-1",
+  "logging": {
+    "level": "debug",
+    "json": false
+  },
+  "stratum": {
+    "bindAddress": "0.0.0.0",
+    "maxConnPerIp": 25,
+    "readTimeout": "10m",
+    "maxLineBytes": 65536,
+    "ports": [
+      {
+        "port": 3032,
+        "poolId": "btc-solo",
+        "varDiff": false,
+        "difficulty": 16384
+      },
+      {
+        "port": 3033,
+        "poolId": "btc-shared",
+        "varDiff": true,
+        "difficulty": 1024,
+        "minDiff": 64,
+        "maxDiff": 1048576
+      }
+    ]
+  },
+  "pools": [
+    {
+      "id": "btc-shared",
+      "enabled": true,
+      "coinSymbol": "BTC",
+      "paymentMode": "pplns",
+      "poolFeePercent": 0.5,
+      "address": "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "coinbaseTag": "/ICMINERS/",
+      "templatePollInterval": "500ms",
+      "errorBackoff": "15s",
+      "maintenanceMessage": "BTC shared pool is under maintenance. Check icminers.com for status.",
+      "pplnsFactor": 2.0,
+      "rewardInterval": "30s"
+    },
+    {
+      "id": "btc-solo",
+      "enabled": true,
+      "coinSymbol": "BTC",
+      "paymentMode": "solo",
+      "poolFeePercent": 1.0,
+      "address": "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "coinbaseTag": "/ICMINERS/",
+      "templatePollInterval": "500ms",
+      "errorBackoff": "15s",
+      "rewardInterval": "30s"
+    }
+  ],
+  "coins": [
+    {
+      "symbol": "BTC",
+      "name": "Bitcoin",
+      "algo": "sha256d",
+      "network": "mainnet",
+      "rpcUrl": "http://127.0.0.1:8332",
+      "rpcUser": "CHANGE_ME",
+      "rpcPassword": "CHANGE_ME",
+      "maturityDepth": 100,
+      "orphanDepth": 12
+    }
+  ],
+  "postgres": {
+    "enabled": false,
+    "dsn": "postgres://user:password@127.0.0.1:5432/gostratumpool",
+    "shareQueueSize": 65536,
+    "shareBatchSize": 500,
+    "shareFlushInterval": "2s"
+  },
+  "api": {
+    "enabled": true,
+    "bind": "127.0.0.1:4000",
+    "adminToken": "CHANGE_ME"
+  },
+  "nats": {
+    "enabled": false,
+    "urls": [
+      "nats://127.0.0.1:4222"
+    ],
+    "spoolDir": "spool",
+    "spoolMaxBytes": 268435456
+  }
+}
